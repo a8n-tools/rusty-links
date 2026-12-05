@@ -2,7 +2,7 @@
 name: rusty-links-${USER}
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     container_name: dev-rusty-links-postgres-${USER}
     restart: unless-stopped
     environment:

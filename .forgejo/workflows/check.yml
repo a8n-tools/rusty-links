@@ -24,7 +24,7 @@ jobs:
     # compile-checked and never executed. 17-alpine matches compose.dev.yml.
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: rustylinks
           POSTGRES_PASSWORD: rustylinks
@@ -46,7 +46,7 @@ jobs:
 
     steps:
       - name: Clone the repository
-        uses: https://code.forgejo.org/actions/checkout@v5
+        uses: https://code.forgejo.org/actions/checkout@v7
         with:
           # Full history so the merge-base with origin/main is available to the
           # migration-immutability guard below.
