@@ -75,6 +75,7 @@ fn config_with_issuer(issuer: &str) -> Config {
         mail: MailConfig::default(),
         // Trust no peer, the shipped default: forwarded headers are ignored.
         trusted_proxy_cidrs: Vec::new(),
+        a8n_tools: rusty_links::config::A8nToolsConfig::default(),
     }
 }
 

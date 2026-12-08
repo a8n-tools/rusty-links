@@ -13,6 +13,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=BUILD_VERSION");
     println!("cargo:rerun-if-env-changed=BUILD_GIT_HASH");
     println!("cargo:rerun-if-env-changed=BUILD_DATE");
+    println!("cargo:rerun-if-env-changed=A8N_TOOLS_ISSUER");
+    println!("cargo:rerun-if-env-changed=A8N_TOOLS_CLIENT_ID");
     println!("cargo:rerun-if-changed=.git/HEAD");
     println!("cargo:rerun-if-changed=.git/refs/tags");
 
@@ -49,6 +51,13 @@ fn main() {
     println!("cargo:rustc-env=BUILD_VERSION={}", version);
     println!("cargo:rustc-env=BUILD_GIT_HASH={}", git_hash);
     println!("cargo:rustc-env=BUILD_DATE={}", build_date);
+
+    // a8n Tools endpoint for standalone account linking (LINKS-95); empty unless
+    // the release build sets it. Runtime env vars of the same name override.
+    for key in ["A8N_TOOLS_ISSUER", "A8N_TOOLS_CLIENT_ID"] {
+        let value = std::env::var(key).unwrap_or_default();
+        println!("cargo:rustc-env={}={}", key, value.trim());
+    }
 }
 
 fn run_git(args: &[&str]) -> Option<String> {

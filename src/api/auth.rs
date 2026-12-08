@@ -602,6 +602,7 @@ mod tests {
             allow_registration: true,
             mail: MailConfig::default(),
             trusted_proxy_cidrs: Vec::new(),
+            a8n_tools: crate::config::A8nToolsConfig::default(),
         }
     }
 

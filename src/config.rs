@@ -35,6 +35,45 @@ impl OidcConfig {
     }
 }
 
+/// a8n Tools endpoint for linking a standalone account (LINKS-95, LINKS-15).
+/// Separate from `OidcConfig` because `OIDC_ISSUER` switches on hosted mode.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct A8nToolsConfig {
+    /// a8n Tools OIDC issuer URL.
+    pub issuer: String,
+    /// Public (PKCE, no secret) client id registered at that issuer.
+    pub client_id: String,
+}
+
+impl A8nToolsConfig {
+    /// Values compiled in by `build.rs`, each overridden by a non-empty runtime
+    /// env var of the same name.
+    pub fn from_env() -> Self {
+        Self {
+            issuer: Self::resolve(
+                std::env::var("A8N_TOOLS_ISSUER").ok(),
+                env!("A8N_TOOLS_ISSUER"),
+            ),
+            client_id: Self::resolve(
+                std::env::var("A8N_TOOLS_CLIENT_ID").ok(),
+                env!("A8N_TOOLS_CLIENT_ID"),
+            ),
+        }
+    }
+
+    fn resolve(runtime: Option<String>, compiled: &str) -> String {
+        runtime
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| compiled.trim().to_string())
+    }
+
+    /// Both values are known.
+    pub fn enabled(&self) -> bool {
+        !self.issuer.is_empty() && !self.client_id.is_empty()
+    }
+}
+
 /// TLS posture for the outbound SMTP connection (LINKS-37).
 ///
 /// `Starttls` is the default so a deployment that sets nothing gets an
@@ -185,6 +224,8 @@ pub struct Config {
     /// `X-IPCountry` (LINKS-31). Empty means trust no peer, so every
     /// forwarded header is ignored in favor of the socket address.
     pub trusted_proxy_cidrs: Vec<IpNetwork>,
+    /// a8n Tools endpoint for standalone account linking (LINKS-95).
+    pub a8n_tools: A8nToolsConfig,
 }
 
 impl Config {
@@ -193,6 +234,12 @@ impl Config {
     /// unset means standalone (local JWT auth). Mirrors `OidcConfig::enabled`.
     pub fn hosted(&self) -> bool {
         !self.oidc.issuer.is_empty()
+    }
+
+    /// True when standalone account linking to a8n Tools is offered: never in
+    /// hosted mode, and only when both a8n Tools values are known.
+    pub fn a8n_link_enabled(&self) -> bool {
+        !self.hosted() && self.a8n_tools.enabled()
     }
 
     pub fn from_env() -> Result<Self, AppError> {
@@ -465,6 +512,7 @@ impl Config {
             allow_registration,
             mail: MailConfig::from_env(),
             trusted_proxy_cidrs,
+            a8n_tools: A8nToolsConfig::from_env(),
         })
     }
 
@@ -516,7 +564,69 @@ mod tests {
             allow_registration: true,
             mail: MailConfig::default(),
             trusted_proxy_cidrs: Vec::new(),
+            a8n_tools: A8nToolsConfig::default(),
         }
+    }
+
+    #[test]
+    fn a8n_tools_runtime_value_overrides_compiled_in() {
+        let v =
+            A8nToolsConfig::resolve(Some(" https://dev.a8n.tools ".into()), "https://a8n.tools");
+        assert_eq!(v, "https://dev.a8n.tools");
+    }
+
+    #[test]
+    fn a8n_tools_falls_back_to_compiled_in_when_runtime_unset_or_empty() {
+        assert_eq!(
+            A8nToolsConfig::resolve(None, "https://a8n.tools"),
+            "https://a8n.tools"
+        );
+        assert_eq!(
+            A8nToolsConfig::resolve(Some("  ".into()), "https://a8n.tools"),
+            "https://a8n.tools"
+        );
+        assert_eq!(A8nToolsConfig::resolve(None, ""), "");
+    }
+
+    #[test]
+    fn a8n_tools_enabled_needs_both_values() {
+        let both = A8nToolsConfig {
+            issuer: "https://a8n.tools".into(),
+            client_id: "rusty-links-standalone".into(),
+        };
+        assert!(both.enabled());
+        assert!(!A8nToolsConfig {
+            client_id: String::new(),
+            ..both.clone()
+        }
+        .enabled());
+        assert!(!A8nToolsConfig {
+            issuer: String::new(),
+            ..both
+        }
+        .enabled());
+        assert!(!A8nToolsConfig::default().enabled());
+    }
+
+    #[test]
+    fn a8n_link_is_never_enabled_in_hosted_mode() {
+        let a8n_tools = A8nToolsConfig {
+            issuer: "https://a8n.tools".into(),
+            client_id: "rusty-links-standalone".into(),
+        };
+        let hosted = Config {
+            a8n_tools: a8n_tools.clone(),
+            ..test_config()
+        };
+        assert!(hosted.hosted());
+        assert!(!hosted.a8n_link_enabled());
+
+        let mut standalone = Config {
+            a8n_tools,
+            ..test_config()
+        };
+        standalone.oidc.issuer = String::new();
+        assert!(standalone.a8n_link_enabled());
     }
 
     #[test]

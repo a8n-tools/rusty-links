@@ -1017,6 +1017,7 @@ mod tests {
                 ..MailConfig::default()
             },
             trusted_proxy_cidrs: Vec::new(),
+            a8n_tools: crate::config::A8nToolsConfig::default(),
         }
     }
 

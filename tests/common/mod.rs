@@ -204,6 +204,7 @@ pub fn test_config() -> Config {
             ..MailConfig::default()
         },
         trusted_proxy_cidrs: Vec::new(),
+        a8n_tools: rusty_links::config::A8nToolsConfig::default(),
     }
 }
 

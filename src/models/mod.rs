@@ -15,6 +15,7 @@
 //! - `language` - Programming languages
 //! - `license` - Software licenses
 
+pub mod a8n_link;
 pub mod category;
 pub mod language;
 pub mod license;

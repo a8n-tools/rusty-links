@@ -77,6 +77,7 @@ postgres:
 | `users`      | User accounts           | 1-10            |
 | `pending_login_approvals` | Sign-ins held by the LINKS-35 / LINKS-45 approval gate | 0 (empty unless the gate is on) |
 | `known_devices` | Devices an account has completed a sign-in from (LINKS-45) | 1-5 per user |
+| `user_a8n_links` | Standalone account linked to an a8n Tools account (LINKS-95) | 0-1 per user |
 | `user_sessions` | BFF sessions, keyed by the hashed `rl_session` cookie value | 1-5 per user |
 | `refresh_tokens` | Refresh tokens issued alongside the access JWT | 1-5 per user |
 | `login_attempts` | Sign-in attempts feeding the account lockout | 0-100 (swept at 30 days) |
@@ -109,6 +110,7 @@ users
   ├──< refresh_tokens (user_id)
   ├──< pending_login_approvals (user_id)
   ├──< known_devices (user_id)
+  ├──o user_a8n_links (user_id, at most one)
   │
   ├──< links (user_id)
   │     │
@@ -196,7 +198,7 @@ CREATE TABLE users (
 **Notes:**
 - Passwords are hashed using Argon2id
 - Email must be unique (case-sensitive)
-- Deleting a user cascades to all their data, including `user_sessions`, `refresh_tokens`, `pending_login_approvals` and `known_devices`
+- Deleting a user cascades to all their data, including `user_sessions`, `refresh_tokens`, `pending_login_approvals`, `known_devices` and `user_a8n_links`
 - `last_login_country` is written when a sign-in completes (or when a held sign-in is approved, LINKS-35) and the edge resolved a country, and is what the next sign-in is compared against. A sign-in held for approval and never approved writes nothing, so it cannot make its country look familiar next time
 
 ---
@@ -289,6 +291,45 @@ CREATE TABLE known_devices (
 - Rows are removed with the account by `ON DELETE CASCADE`, and a user removes one themselves from the Account page or `DELETE /api/auth/devices/{id}` (LINKS-55). The delete carries `user_id` in its `WHERE` clause, so a row id from another account matches nothing
 - `GET /api/auth/devices` reads `id`, `first_seen_at` and `last_seen_at` for one account. It never selects `device_id_hash`; the "this browser" flag is computed as `device_id_hash IS NOT DISTINCT FROM $2::bytea` inside the query, so no hash is materialised outside it
 - Removing the last row returns the account to the zero-devices baseline described above, which is never read as "new device", so revocation cannot lock an account out
+
+---
+
+### user_a8n_links
+
+The optional link from a standalone account to its a8n Tools account (LINKS-95, part of LINKS-15). One row per linked user; standalone mode only.
+
+```sql
+CREATE TABLE user_a8n_links (
+    user_id                 UUID        PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    a8n_user_id             UUID        NOT NULL,
+    email                   TEXT        NOT NULL,
+    refresh_token           TEXT,
+    access_token            TEXT,
+    access_token_expires_at TIMESTAMPTZ,
+    has_member_access       BOOLEAN     NOT NULL DEFAULT FALSE,
+    linked_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_refreshed_at       TIMESTAMPTZ
+);
+```
+
+**Columns:**
+
+| Column                    | Type        | Constraints               | Description                                              |
+|---------------------------|-------------|---------------------------|----------------------------------------------------------|
+| `user_id`                 | UUID        | PRIMARY KEY, FK -> users(id) | The linked local account                              |
+| `a8n_user_id`             | UUID        | NOT NULL                  | The a8n Tools account (`sub` of its ID token)            |
+| `email`                   | TEXT        | NOT NULL                  | a8n Tools email, shown on the settings page              |
+| `refresh_token`           | TEXT        | NULL                      | a8n Tools refresh token; NULL once a refresh is rejected  |
+| `access_token`            | TEXT        | NULL                      | Latest a8n Tools access token                            |
+| `access_token_expires_at` | TIMESTAMPTZ | NULL                      | Expiry of `access_token`                                 |
+| `has_member_access`       | BOOLEAN     | NOT NULL, DEFAULT FALSE   | Membership last observed in an a8n Tools token           |
+| `linked_at`               | TIMESTAMPTZ | NOT NULL, DEFAULT NOW()   | When the link was made or last replaced                  |
+| `last_refreshed_at`       | TIMESTAMPTZ | NULL                      | Last successful token refresh                            |
+
+**Notes:**
+- The tokens are stored as issued, not hashed: they are replayed to a8n Tools on refresh. This is the one table holding third-party credentials
+- Re-linking replaces the row (`INSERT ... ON CONFLICT (user_id) DO UPDATE`); unlink deletes it; deleting the user cascades
+- Linking is optional and gates nothing except updates: the rest of the app never reads this table
 
 ---
 
@@ -853,6 +894,7 @@ These migrations are simple (a single `.sql` per version), not reversible, so th
 | 20260821000014 | Add pending_login_approvals for the sign-in approval gate (LINKS-35) | 2026-08-21 |
 | 20260824000015 | Add known_devices for the approval gate's new-device trigger (LINKS-45) | 2026-08-24 |
 | 20260824000016 | Replace refresh_tokens.token with its SHA-256 in token_hash, backfilled in place (LINKS-59) | 2026-08-24 |
+| 20261208000017 | Add user_a8n_links for standalone a8n Tools account linking (LINKS-95) | 2026-12-08 |
 
 Every file in `migrations/` has a row here and every row names a file: `scripts/check-migration-docs.nu` compares the two in both directions and runs in `.forgejo/workflows/check.yml`. It fails a migration with no row, a row with no migration, a Date that contradicts the version prefix, and a table it can no longer parse, so a shape change is a red job rather than a silent pass. Before the guard existed the table listed six of the fourteen migrations, the first five plus the most recent, and read as if the schema had stopped changing in January 2025 (LINKS-46). To run it locally:
 
