@@ -409,7 +409,7 @@ docker compose ps
 ### Security Considerations
 
 - Always set a strong `DB_PASSWORD` and `JWT_SECRET`
-- Run as non-root user (default in Docker: appuser, UID 1001)
+- Runs as non-root `appuser` (uid/gid 1001, override with `PUID`/`PGID`); the image starts as root only to drop privileges via `gosu-entrypoint.sh`, so do not set `user:` in compose
 - Use HTTPS in production (reverse proxy recommended, see `examples/`)
 - Regularly backup your database
 

@@ -74,11 +74,11 @@ FROM debian:trixie-slim
 
 # Install runtime dependencies
 RUN apt-get update && apt-get install --yes --no-install-recommends \
-    ca-certificates tzdata curl \
+    ca-certificates tzdata curl gosu \
     && rm -rf /var/lib/apt/lists/*
 
-# Create non-root user
-RUN useradd --create-home --uid 1001 appuser
+# Runtime user, uid/gid 1001; gosu-entrypoint.sh remaps it to PUID/PGID at start.
+RUN groupadd --gid 1001 appuser && useradd --uid 1001 --gid 1001 --no-create-home appuser
 
 # Create standard directory structure:
 #   /app    — application binary, static assets, and WASM client (read-only)
@@ -101,7 +101,9 @@ COPY --from=builder /build/assets/favicon.ico /app/assets/
 # Set ownership of all standard directories
 RUN chown -R appuser:appuser /app /data /config
 
-USER appuser
+COPY --chmod=0755 oci-build/gosu-entrypoint.sh /usr/local/bin/gosu-entrypoint.sh
+
+ENV APP_USER=appuser DATA_DIRS="/data /config"
 
 LABEL org.opencontainers.image.source=https://dev.a8n.run/a8n-tools/rusty-links
 LABEL org.opencontainers.image.description="rusty-links"
@@ -111,4 +113,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8080/api/health || exit 1
 
-ENTRYPOINT ["/app/rusty-links"]
+# Starts as root; gosu-entrypoint.sh remaps appuser to PUID/PGID and drops to it.
+# A compose `user:` pin skips the remap and chown, so the data dirs must already be writable.
+ENTRYPOINT ["/usr/local/bin/gosu-entrypoint.sh", "/app/rusty-links"]

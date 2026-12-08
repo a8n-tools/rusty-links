@@ -254,7 +254,8 @@ pub fn masked_database_url(&self) -> String {
 ### Container Security
 
 ✅ **Non-root User**
-- Container runs as user `appuser` (UID 1001)
+- Application runs as `appuser` (uid/gid 1001, or `PUID`/`PGID`); the container starts as root only for the shared `gosu-entrypoint.sh` to chown the data dirs and drop privileges
+- No `user:` pin in compose: it would skip the remap and chown
 - No privilege escalation
 - Minimal capabilities
 

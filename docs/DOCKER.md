@@ -287,7 +287,11 @@ docker images rusty-links
 
 ### Non-Root User
 
-The application runs as a non-root user (`appuser`, UID 1001):
+The container starts as root only long enough for the shared `gosu-entrypoint.sh` to set up the runtime user, then runs the application as the non-root `appuser` (uid/gid 1001 by default):
+
+- `PUID` and `PGID` set the uid and gid `appuser` runs as. When they are unset, the entrypoint adopts the owner of `/data` (falling back to 1001 when `/data` is root-owned), so an existing volume keeps its ownership.
+- The entrypoint chowns `/data` and `/config` to that uid/gid, touching only entries that do not already match.
+- Do not set `user:` in compose (or `--user` on `docker run`). A pin removes the root start, so the entrypoint cannot remap or chown and refuses to start unless `/data` and `/config` are already writable by the pinned uid.
 
 ```bash
 # Verify user
