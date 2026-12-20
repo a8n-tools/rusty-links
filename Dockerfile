@@ -1,5 +1,5 @@
 # Development Dockerfile - mirrors oci-build/Dockerfile approach with debug builds
-FROM ghcr.io/niceguyit/rust-builder-glibc:v1.2.0-rust1.98.1-trixie
+FROM dev.a8n.run/pandoras-box/rust-builder-glibc:v1.5.0-rust1.100.1-trixie
 
 RUN apt-get update && apt-get install --yes --no-install-recommends \
     pkg-config libssl-dev curl nodejs npm git \
